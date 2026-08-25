@@ -1,25 +1,50 @@
-# Bandeja de cobros fallidos
+# Prueba técnica — Facturación
 
-Herramienta interna para que Operaciones revise los cobros que fallaron en el proceso nocturno
-y los reintente a mano, sin esperar a la corrida de la noche siguiente.
+## Enfoque
 
-## Cómo se levanta
+La revisión priorizó **análisis y diagnóstico técnico antes que volumen de desarrollo**. El objetivo fue identificar los riesgos reales del repositorio base, determinar su causa raíz, priorizarlos por impacto y dejar definido el diseño necesario para corregirlos.
 
-```bash
-cd api/Facturacion.Api && dotnet run     # http://localhost:5080
-cd web && npm ci && npm start            # http://localhost:4200
-```
+La prioridad principal fue **RF-3/RF-4: evitar cobros duplicados y garantizar que el backend sea la autoridad de las reglas de reintento**.
 
-La base es un SQLite local: se crea y se siembra sola en el primer arranque, no hay que correr
-migraciones ni nada aparte. La pasarela de pagos es una simulación con latencia y fallos, para no
-depender del sandbox del proveedor.
+## Resultado del análisis
 
-## Pendientes
+Se identificaron problemas relacionados con:
 
-- faltan las validaciones del reintento, hoy llama a la pasarela y suma el intento
-- la paginación del front hay que revisarla
-- el filtro por estado a veces no trae lo que uno espera
-- unificar cómo responde la API cuando algo sale mal
-- los tests solo cubren el mapeo de DTOs
+- concurrencia e idempotencia del reintento;
+- reglas de negocio de RF-4;
+- ciclo de vida incorrecto de `FacturacionDbContext`;
+- paginación y ausencia de `TotalCount`;
+- manejo de fechas y zona horaria;
+- separación de responsabilidades en API y Angular;
+- tipado estricto;
+- estados de UI y manejo de errores;
+- resultados inciertos de la pasarela.
 
-Quedé a medias con el reintento manual, cualquier cosa me escriben.
+Los hallazgos están documentados en `HALLAZGOS.md` y el trabajo técnico propuesto está detallado en `PLAN_IMPLEMENTACION.md`.
+
+## Estado de implementación
+
+**Las correcciones propuestas no fueron implementadas en esta entrega.**
+
+Mi decisión fue enfocar esfuerzo en la priorización de la calidad del diagnóstico y dejar una definición técnica suficientemente precisa para que las tareas puedan ser asignadas y ejecutadas posteriormente, evitando presentar como realizadas modificaciones que todavía no existen.
+
+## Decisiones principales
+
+- El backend debe controlar las reglas de RF-4.
+- La protección contra doble cobro no puede depender del frontend.
+- Concurrencia e idempotencia se tratan como problemas relacionados, pero diferentes.
+- Un timeout de la pasarela puede producir un resultado incierto; no debe provocar automáticamente un segundo cobro.
+- La base de datos debe mantener el estado suficiente para detectar y resolver operaciones en curso.
+- Angular debe consumir un servicio HTTP dedicado y manejar explícitamente `loading`, `empty`, `error` y `data`.
+- La paginación debe ejecutarse en servidor y devolver el total filtrado.
+- Las fechas deben seguir una única convención de zona horaria.
+
+## Pendientes prioritarios
+
+1. Implementar concurrencia e idempotencia.
+2. Implementar RF-4 y sus códigos de negocio.
+3. Corregir el ciclo de vida de `FacturacionDbContext`.
+4. Corregir paginación y contrato HTTP.
+5. Completar manejo de errores y estados del frontend.
+6. Agregar las pruebas unitarias de las reglas críticas.
+
