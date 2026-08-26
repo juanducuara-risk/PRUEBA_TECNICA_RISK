@@ -15,15 +15,16 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 - **Resiliencia:** tratamiento de errores, cancelación y resultados inciertos.
 - **Pruebas:** incorpora cobertura automatizada de reglas o integraciones.
 - **Optimización:** reduce trabajo innecesario sin cambiar el comportamiento esperado.
+- **Tipado/calidad:** elimina tipos débiles, duplicación o contratos implícitos sin cambiar la regla de negocio.
 
 ## Plan por hallazgo
 
 ### H-01 — Concurrencia e idempotencia
 
 **Archivos involucrados**
-- Modificar: `api/Facturacion.Api/Services/ChargeRetryService.cs`
+- Modificar: `api/Facturacion.Api/Services/ChargeRetryService.cs`.
 - Modificar: entidad/modelo de persistencia de `Charge` o `ChargeAttempt`, según el modelo real.
-- Crear, si el diseño final lo requiere: componente/servicio de dominio para generar la identidad idempotente.
+- Crear: componente o servicio de dominio para generar la identidad idempotente, únicamente si el diseño final no puede resolverlo con los tipos existentes.
 
 **Tipo:** concurrencia/idempotencia + diseño de dominio + persistencia.
 
@@ -42,13 +43,13 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 ### H-02 — Reglas RF-4
 
 **Archivos involucrados**
-- Modificar: `api/Facturacion.Api/Services/ChargeRetryService.cs`
-- Crear: `api/Facturacion.Api/Domain/PaymentRetryPolicy.cs` — si esa carpeta/estructura no existe.
-- Crear o modificar: tipos de estado/motivo, únicamente si los tipos actuales no cumplen el requisito.
+- Modificar: `api/Facturacion.Api/Services/ChargeRetryService.cs`.
+- Crear: `api/Facturacion.Api/Domain/PaymentRetryPolicy.cs`.
+- Reutilizar: `api/Facturacion.Api/Domain/ChargeStatuses.cs` para los valores existentes; modificarlo solo si el diseño final requiere tipos distintos de los actuales.
 
 **Tipo:** diseño de dominio + corrección funcional.
 
-**Solución propuesta:** `PaymentRetryPolicy` debe recibir el estado necesario y devolver una decisión de negocio diferenciable. Debe cubrir `Paid/Cancelled`, máximo de tres intentos fallidos, `CardExpired`, reintento en curso y diferencia de monto.
+**Solución propuesta:** `PaymentRetryPolicy` debe recibir el estado necesario y devolver una decisión de negocio diferenciable. Debe cubrir `Paid/Canceled`, máximo de tres intentos fallidos, `TarjetaVencida`, reintento en curso y diferencia de monto, respetando los identificadores reales del dominio.
 
 **Qué sucede si no se corrige:** reglas críticas pueden quedar dispersas o no ejecutarse antes de consumir la pasarela.
 
@@ -65,13 +66,13 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 ### H-04 — Paginación y `TotalCount`
 
 **Archivos involucrados**
-- Modificar: `api/Facturacion.Api/Program.cs` o el servicio donde quede la consulta después de la refactorización.
-- Reutilizar/modificar: DTOs existentes de la solución cuando corresponda.
-- Crear: un DTO paginado genérico solo si no existe uno equivalente.
+- Modificar: `api/Facturacion.Api/Program.cs` mientras la consulta permanezca allí.
+- Crear: un servicio de consulta si la refactorización de responsabilidades lo requiere.
+- Modificar: `api/Facturacion.Api/Dtos/ChargeDtos.cs` para representar el contrato paginado, reutilizando los DTOs existentes cuando sea posible.
 
 **Tipo:** persistencia/consulta + contrato API + optimización.
 
-**Solución:** construir `IQueryable`, aplicar filtros/ordenamiento, ejecutar `CountAsync(ct)`, después `Skip/Take` y finalmente `ToListAsync(ct)`.
+**Solución:** construir `IQueryable`, aplicar filtros/ordenamiento, ejecutar `CountAsync(ct)`, después `Skip/Take` y finalmente `ToListAsync(ct)`. No crear un DTO adicional si `ChargeDtos.cs` puede contener el contrato necesario sin perder claridad.
 
 **Qué sucede:** el repositorio actual materializa más datos de los necesarios y no entrega al frontend el total filtrado.
 
@@ -79,7 +80,8 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 **Archivos involucrados**
 - Modificar: `api/Facturacion.Api/Program.cs`.
-- Modificar: servicio de aplicación que se cree/reutilice para consultas.
+- Modificar: `api/Facturacion.Api/Dtos/ChargeDtos.cs` si el contrato requiere ajustes.
+- Crear: servicio de consulta solo si la separación de responsabilidades exige extraer la lógica del endpoint.
 
 **Tipo:** corrección de arquitectura + asincronía + consulta.
 
@@ -119,7 +121,8 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 **Archivos involucrados**
 - Modificar: `web/src/app/charges/charges-list/charges-list.ts`.
 - Modificar: `web/src/app/charges/charges.service.ts`.
-- Crear/modificar interfaces de contrato solo si no existen equivalentes reutilizables.
+- Modificar: `web/src/app/charges/charges.service.spec.ts` si existe y requiere actualización por el nuevo contrato.
+- Crear: interfaz de contrato únicamente si no existe una equivalente reutilizable.
 
 **Tipo:** corrección funcional + tipado + contrato API.
 
@@ -133,7 +136,7 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 **Tipo:** corrección funcional + estado de UI.
 
-**Solución:** no establecer `paid` antes de recibir la respuesta. Representar `retrying/InProgress`, éxito y error de negocio/técnico por separado.
+**Solución:** no establecer `paid` antes de recibir la respuesta. Representar `retrying`/`InProgress`, éxito y error de negocio/técnico por separado.
 
 **Qué sucede:** la UI puede afirmar que el cobro fue exitoso cuando todavía no existe confirmación del backend.
 
@@ -155,6 +158,8 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 **Solución:** reemplazar `any` por contratos explícitos.
 
+**Qué sucede:** los tipos débiles permiten que errores de contrato lleguen a ejecución sin ser detectados por el compilador.
+
 ### H-12 — Debounce y cancelación de filtros
 
 **Archivo:** modificar `web/src/app/charges/charges-list/charges-list.ts`.
@@ -173,7 +178,9 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 ### H-14 — `CancellationToken`
 
-**Archivos:** modificar endpoints/servicios de `api/Facturacion.Api`.
+**Archivos involucrados**
+- Modificar: endpoints de `api/Facturacion.Api`.
+- Modificar: servicios de `api/Facturacion.Api` que ejecuten las operaciones asíncronas.
 
 **Tipo:** resiliencia.
 
@@ -189,7 +196,9 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 ### H-16 — Estados explícitos de UI
 
-**Archivos:** modificar `web/src/app/charges/charges-list/charges-list.ts` y su plantilla.
+**Archivos involucrados**
+- Modificar: `web/src/app/charges/charges-list/charges-list.ts`.
+- Modificar: plantilla asociada a `ChargesList`.
 
 **Tipo:** frontend/estado.
 
@@ -197,13 +206,13 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 ### H-17 — Tests de reglas críticas
 
-**Archivos:** crear/modificar proyecto de pruebas del backend.
+**Archivos involucrados**
+- Crear o modificar: pruebas unitarias del proyecto `api/Facturacion.Api.Tests`.
+- Crear: archivo de pruebas específico para `PaymentRetryPolicy` si no existe una suite adecuada para esa clase.
 
 **Tipo:** pruebas.
 
 **Solución:** mínimo tres tests unitarios significativos sobre `PaymentRetryPolicy`. Posteriormente, un test de integración debe cubrir persistencia/concurrencia real y contrato HTTP.
-
----
 
 ## Orden recomendado de ejecución
 

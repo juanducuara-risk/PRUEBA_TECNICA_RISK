@@ -22,9 +22,8 @@ Se utiliza esta distinción:
 
 > **Criterio de priorización:** primero se protege la integridad del cobro; después se corrigen los requerimientos funcionales y contratos; finalmente se atienden mejoras de calidad y optimización.
 
-
 ## 2. Hallazgos verificados
-----------------------------------------------------------------------------
+
 ### H-01 — Falta de control de concurrencia e idempotencia en el reintento
 
 - **Criticidad:** CRÍTICA
@@ -43,7 +42,7 @@ Se utiliza esta distinción:
 - **Relacionado:** RF-4
 - **Ubicación:** `api/Facturacion.Api/Services/ChargeRetryService.cs`
 - **Verificación:** **Confirmado.**
-- **Qué sucede:** el flujo no concentra las precondiciones del reintento en una política de negocio que valide, antes de consumir la pasarela, estados no permitidos, máximo de intentos, motivo `tarjeta_vencida`, operación en curso y coincidencia del monto.
+- **Qué sucede:** el flujo no concentra las precondiciones del reintento en una política de negocio que valide, antes de consumir la pasarela, estados no permitidos, máximo de intentos, motivo `TarjetaVencida`, operación en curso y coincidencia del monto.
 - **Riesgo:** una solicitud puede avanzar hacia la pasarela cuando el negocio exige rechazarla.
 - **Estado:** **No corregido — análisis y propuesta.**
 - **Propuesta:** crear una política de dominio, por ejemplo `PaymentRetryPolicy`, utilizando los tipos y nombres reales del dominio. La política debe devolver resultados de negocio diferenciables para que el endpoint pueda traducirlos a HTTP sin duplicar reglas.
@@ -211,9 +210,7 @@ Se utiliza esta distinción:
 - **Verificación:** **No se identificó una cobertura específica de las reglas RF-4 equivalente a la exigida por el enunciado.**
 - **Riesgo:** cambios posteriores pueden romper reglas críticas sin detección automática.
 - **Estado:** **No corregido — análisis y propuesta.**
-- **Propuesta:** crear al menos tres pruebas unitarias significativas sobre `PaymentRetryPolicy`: estado no permitido, máximo de intentos y `CardExpired`/monto según el modelo final.
-
-----------------------------------------------------------------------------
+- **Propuesta:** crear al menos tres pruebas unitarias significativas sobre `PaymentRetryPolicy`: estado no permitido, máximo de intentos y `TarjetaVencida`/monto según el modelo final.
 
 ## 3. Problemas reportados vs. problemas encontrados
 
@@ -225,16 +222,14 @@ La regla utilizada en esta revisión es:
 
 Por eso H-06, por ejemplo, se presenta como riesgo verificado y no como una afirmación absoluta de que todos los filtros fallan en cualquier fecha. La siguiente fase debe probar los casos borde con los datos sembrados.
 
----
-
 ## 4. Prioridad de ejecución propuesta
 
-| Orden |           Hallazgos          |                     Motivo                    |
-|-------|------------------------------|-----------------------------------------------|
-|   1   | H-01, H-02, H-09             | Integridad financiera y autoridad del backend |
-|   2   | H-03, H-04                   | Concurrencia, persistencia y RF-1             |
-|   3   | H-06, H-07, H-08, H-12       | Contratos, filtros y arquitectura frontend    |
-|   4   | H-05, H-10, H-14, H-15, H-16 | Resiliencia y calidad técnica                 |
-|   5   | H-13, H-17, mejoras menores  | Optimización y pruebas posteriores            |
+| Orden | Hallazgos | Motivo |
+|---|---|---|
+| 1 | H-01, H-02, H-09 | Integridad financiera y autoridad del backend |
+| 2 | H-03, H-04 | Concurrencia, persistencia y RF-1 |
+| 3 | H-06, H-07, H-08, H-12 | Contratos, filtros y arquitectura frontend |
+| 4 | H-05, H-10, H-14, H-15, H-16 | Resiliencia y calidad técnica |
+| 5 | H-13, H-17, mejoras menores | Optimización y pruebas posteriores |
 
-**Estado global:** análisis y diseño completados; implementación pendiente (Ver PLAN_IMPLEMENTACION.md).
+**Estado global:** análisis y diseño completados; implementación pendiente (ver `PLAN_IMPLEMENTACION.md`).
