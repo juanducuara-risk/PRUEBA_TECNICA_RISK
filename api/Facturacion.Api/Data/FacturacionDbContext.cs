@@ -20,6 +20,10 @@ public class FacturacionDbContext : DbContext
             e.Property(c => c.Amount).HasColumnType("decimal(18,2)");
             e.Property(c => c.Currency).HasMaxLength(3);
             e.Property(c => c.Status).HasMaxLength(20);
+
+            e.Property(c => c.ConcurrencyToken)
+                .IsConcurrencyToken();
+
             e.HasIndex(c => c.Status);
 
             e.HasMany(c => c.Attempts)

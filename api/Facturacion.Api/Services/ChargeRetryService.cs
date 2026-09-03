@@ -12,14 +12,20 @@ public class ChargeRetryService
     private readonly IPaymentGateway _gateway;
     private readonly ILogger<ChargeRetryService> _logger;
 
-    public ChargeRetryService(FacturacionDbContext db, IPaymentGateway gateway, ILogger<ChargeRetryService> logger)
+    public ChargeRetryService(
+        FacturacionDbContext db,
+        IPaymentGateway gateway,
+        ILogger<ChargeRetryService> logger)
     {
         _db = db;
         _gateway = gateway;
         _logger = logger;
     }
 
-    public async Task<ApiResponse> RetryAsync(Guid chargeId, RetryChargeRequest request, CancellationToken cancellationToken = default)
+    public async Task<ApiResponse> RetryAsync(
+        Guid chargeId,
+        RetryChargeRequest request,
+        CancellationToken cancellationToken = default)
     {
         var charge = await _db.Charges
             .Include(c => c.Attempts)
@@ -30,9 +36,33 @@ public class ChargeRetryService
             return ApiResponse.Fail("el cobro no existe");
         }
 
+        if (charge.Status != ChargeStatuses.Failed)
+        {
+            return ApiResponse.Fail(
+                "el cobro no puede ser reintentado en su estado actual");
+        }
+
+        if (charge.AttemptCount >= ChargePolicy.MaxRetryAttempts)
+        {
+            return ApiResponse.Fail(
+                "el cobro ya alcanzo el maximo de intentos permitidos");
+        }
+
+        charge.Status = ChargeStatuses.InProgress;
+        charge.ConcurrencyToken = Guid.NewGuid();
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ApiResponse.Fail("el cobro ya esta siendo procesado");
+        }
+
         var triggeredBy = string.IsNullOrWhiteSpace(request.TriggeredBy)
             ? TriggeredBy.Operaciones
-            : request.TriggeredBy!;
+            : request.TriggeredBy;
 
         var attempt = new ChargeAttempt
         {
@@ -55,38 +85,49 @@ public class ChargeRetryService
             attempt.GatewayMessage = result.Message;
             attempt.GatewayReference = result.Reference;
 
-            charge.AttemptCount = charge.AttemptCount + 1;
+            charge.AttemptCount++;
 
             if (result.Succeeded)
             {
-                charge.Status = "PAID";
+                charge.Status = ChargeStatuses.Paid;
                 charge.FailureReason = null;
             }
             else
             {
+                charge.Status = ChargeStatuses.Failed;
                 charge.FailureReason = result.FailureReason;
             }
 
             _db.ChargeAttempts.Add(attempt);
+
             await _db.SaveChangesAsync(cancellationToken);
 
             return result.Succeeded
-                ? ApiResponse.Ok("el cobro se realizo correctamente", ChargeMapper.ToListItem(charge))
+                ? ApiResponse.Ok(
+                    "el cobro se realizo correctamente",
+                    ChargeMapper.ToListItem(charge))
                 : ApiResponse.Fail(result.Message);
         }
         catch (GatewayTimeoutException ex)
         {
-            _logger.LogWarning(ex, "timeout de la pasarela para el cobro {ChargeId}", charge.Id);
+            _logger.LogWarning(
+                ex,
+                "timeout de la pasarela para el cobro {ChargeId}",
+                charge.Id);
 
             attempt.Succeeded = false;
             attempt.GatewayMessage = ex.Message;
-            charge.AttemptCount = charge.AttemptCount + 1;
+
+            charge.AttemptCount++;
+            charge.Status = ChargeStatuses.Failed;
             charge.FailureReason = FailureReasons.TimeoutPasarela;
 
             _db.ChargeAttempts.Add(attempt);
+
             await _db.SaveChangesAsync(cancellationToken);
 
-            return ApiResponse.Fail("la pasarela no respondio a tiempo, intenta de nuevo");
+            return ApiResponse.Fail(
+                "la pasarela no respondio a tiempo, intenta de nuevo");
         }
     }
 }

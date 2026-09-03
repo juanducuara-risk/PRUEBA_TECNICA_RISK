@@ -6,8 +6,11 @@ public static class ChargeStatuses
     public const string Failed = "failed";
     public const string Paid = "paid";
     public const string Canceled = "canceled";
-
-    public static readonly string[] All = { Pending, Failed, Paid, Canceled };
+    public const string InProgress = "in_progress";
+    public static readonly string[] All =
+    {
+        Pending, Failed, InProgress, Paid, Canceled
+    };
 }
 
 public static class FailureReasons

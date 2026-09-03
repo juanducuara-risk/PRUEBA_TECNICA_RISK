@@ -32,8 +32,12 @@ Se utiliza esta distinción:
 - **Verificación:** **Confirmado.**
 - **Qué sucede:** `RetryAsync()` obtiene el `Charge` y puede llegar a `IPaymentGateway.ChargeAsync()` sin una toma de control persistida del cobro que impida que otra solicitud concurrente haga lo mismo.
 - **Riesgo:** dos solicitudes simultáneas pueden intentar cobrar el mismo cobro. El bloqueo visual del frontend no constituye una garantía de integridad.
-- **Estado:** **No corregido — análisis y propuesta.**
-- **Propuesta:** implementar una transición atómica de estado (`Failed → InProgress`) antes de invocar al tercero y asociar al intento una identidad idempotente estable. La solución debe contemplar también el caso en que la pasarela procese el cobro pero la aplicación no alcance a persistir el resultado.
+- **Estado:** **Parcialmente corregido.**
+
+- - **Implementación realizada:** se incorporó una transición persistida de `Failed` a `InProgress` antes de invocar la pasarela y un `ConcurrencyToken` configurado como token de concurrencia en EF Core.
+- **Validación realizada:** se verificó manualmente que el flujo de reintento funciona correctamente en los escenarios de éxito, rechazo y timeout.
+- **Pendiente:** la idempotencia completa frente a la pasarela externa continúa pendiente. La implementación actual controla la concurrencia sobre el estado local, pero no incorpora todavía una identidad idempotente estable reconocida por el tercero.
+
 - **Punto para sustentación:** concurrencia e idempotencia son mecanismos relacionados, pero distintos: la primera evita que dos procesos tomen el mismo trabajo; la segunda permite reconocer/repetir una misma operación lógica sin producir un segundo efecto.
 
 ### H-02 — Las reglas de RF-4 no están centralizadas ni aplicadas antes del cobro
@@ -44,8 +48,10 @@ Se utiliza esta distinción:
 - **Verificación:** **Confirmado.**
 - **Qué sucede:** el flujo no concentra las precondiciones del reintento en una política de negocio que valide, antes de consumir la pasarela, estados no permitidos, máximo de intentos, motivo `TarjetaVencida`, operación en curso y coincidencia del monto.
 - **Riesgo:** una solicitud puede avanzar hacia la pasarela cuando el negocio exige rechazarla.
-- **Estado:** **No corregido — análisis y propuesta.**
-- **Propuesta:** crear una política de dominio, por ejemplo `PaymentRetryPolicy`, utilizando los tipos y nombres reales del dominio. La política debe devolver resultados de negocio diferenciables para que el endpoint pueda traducirlos a HTTP sin duplicar reglas.
+- **Estado:** **Parcialmente corregido.**
+- - **Implementación realizada:** el flujo valida que el cobro se encuentre en estado `Failed` y que no haya alcanzado el máximo configurado de intentos antes de invocar la pasarela.
+- **Validación realizada:** se comprobó manualmente que un cobro pagado no puede reintentarse y que un cobro con el máximo de intentos permitido es rechazado.
+- **Pendiente:** las reglas todavía no están concentradas en una política de dominio independiente. También quedan pendientes las validaciones específicas de `TarjetaVencida` y diferencia de monto definidas inicialmente para RF-4.
 
 ### H-03 — `FacturacionDbContext` registrado con ciclo de vida Singleton
 
@@ -55,8 +61,9 @@ Se utiliza esta distinción:
 - **Verificación:** **Confirmado.**
 - **Qué sucede:** `AddDbContext<FacturacionDbContext>` está configurado con `ServiceLifetime.Singleton`.
 - **Riesgo:** `DbContext` no está diseñado para ser compartido entre solicitudes concurrentes. Esto puede producir problemas de concurrencia, acumulación del `ChangeTracker` y un alcance de datos incorrecto.
-- **Estado:** **No corregido — análisis y propuesta.**
-- **Propuesta:** utilizar `Scoped` para `FacturacionDbContext` y revisar que los servicios que lo consumen tengan un ciclo de vida compatible.
+- **Estado:** **Corregido.**
+- **Implementación realizada:** se eliminó el registro Singleton y `FacturacionDbContext` utiliza el ciclo de vida Scoped predeterminado de `AddDbContext`.
+- **Validación realizada:** la aplicación inicia correctamente y las operaciones de consulta y reintento funcionan con el nuevo ciclo de vida.
 
 ### H-04 — Paginación aplicada después de materializar la consulta y sin `TotalCount`
 
@@ -188,8 +195,10 @@ Se utiliza esta distinción:
 - **Verificación:** **Confirmado como necesidad del flujo; la clasificación concreta de excepciones debe ajustarse a los tipos definidos por el proyecto.**
 - **Qué sucede:** la pasarela simulada puede fallar y lanzar excepciones. El flujo de reintento necesita distinguir un rechazo conocido de una excepción/transitorio y dejar un estado consistente.
 - **Riesgo:** un error técnico puede terminar como respuesta no controlada o dejar un intento sin información suficiente para su recuperación.
-- **Estado:** **No corregido — análisis y propuesta.**
-- **Propuesta:** capturar únicamente las excepciones conocidas de la pasarela, registrar el intento, mantener `InProgress` cuando el resultado sea incierto y devolver un contrato HTTP consistente. No reintentar automáticamente un timeout sin una estrategia idempotente.
+- **Estado:** **Parcialmente corregido.**
+- **Implementación realizada:** se mantiene un tratamiento explícito para `GatewayTimeoutException`. Cuando ocurre un timeout, el intento se registra, el contador se incrementa y el cobro retorna a `Failed`, evitando que quede bloqueado en `InProgress`.
+- **Validación realizada:** se comprobó un escenario de timeout seguido de un reintento exitoso.
+- **Pendiente:** continúa pendiente una clasificación más amplia de excepciones y la definición de una estrategia para resultados inciertos frente a la pasarela externa.
 
 ### H-16 — Estados de UI no están modelados de forma explícita
 
@@ -232,4 +241,4 @@ Por eso H-06, por ejemplo, se presenta como riesgo verificado y no como una afir
 | 4 | H-05, H-10, H-14, H-15, H-16 | Resiliencia y calidad técnica |
 | 5 | H-13, H-17, mejoras menores | Optimización y pruebas posteriores |
 
-**Estado global:** análisis y diseño completados; implementación pendiente (ver `PLAN_IMPLEMENTACION.md`).
+**Estado global:** análisis y diseño completados. Se inició la implementación priorizada de los hallazgos críticos relacionados con el flujo de reintentos. Existen hallazgos pendientes de implementación y validación.

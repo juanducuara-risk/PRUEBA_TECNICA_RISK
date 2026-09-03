@@ -2,11 +2,11 @@
 
 ## Enfoque
 
-Primero hice un diagnóstico del repositorio. Posteriormente contrasté cada hallazgo contra el código antes de plantear la solución.
+Inicialmente se realizó un diagnóstico del repositorio y posteriormente cada hallazgo fue contrastado contra el código antes de definir la solución.
 
-La revisión priorizó **análisis y diagnóstico técnico antes que volumen de desarrollo**. El objetivo fue identificar los riesgos reales del repositorio base, determinar su causa raíz, priorizarlos por impacto y dejar definido el diseño necesario para corregirlos.
+La revisión priorizó análisis y diagnóstico técnico antes que volumen de desarrollo. El objetivo fue identificar los riesgos reales del repositorio base, determinar su causa raíz, priorizarlos por impacto y establecer una ruta de implementación.
 
-La prioridad principal fue **RF-3/RF-4: evitar cobros duplicados y garantizar que el backend sea la autoridad de las reglas de reintento**.
+Una vez completado el diagnóstico, se inició la implementación priorizada de los hallazgos críticos.
 
 ## Resultado del análisis
 
@@ -27,9 +27,40 @@ Los hallazgos están documentados en `HALLAZGOS.md` y el trabajo técnico propue
 
 ## Estado de implementación
 
-**Las correcciones propuestas no fueron implementadas en esta entrega.**
+La implementación se realiza de forma progresiva y priorizada según el riesgo identificado durante el diagnóstico.
 
-El trabajo se enfocó en el análisis del código existente, la comprobación de los hallazgos, la priorización por riesgo y la definición de una ruta técnica concreta. De esta forma, las propuestas pueden convertirse posteriormente en tareas de implementación sin presentar como realizadas modificaciones que todavía no existen.
+### Primer bloque implementado
+
+El primer bloque se enfocó en el flujo de reintento de cobros:
+
+- corrección del ciclo de vida de `FacturacionDbContext`;
+- incorporación del estado `InProgress`;
+- validación del estado permitido para realizar un reintento;
+- validación del máximo de intentos configurado;
+- transición explícita del cobro a `InProgress` antes de procesarlo;
+- retorno del cobro a `Failed` cuando la pasarela rechaza la operación;
+- retorno del cobro a `Failed` cuando ocurre un timeout conocido;
+- incorporación de un `ConcurrencyToken` para controlar conflictos de concurrencia locales.
+
+Estos cambios fueron validados manualmente en escenarios de:
+
+- reintento exitoso;
+- intento de reintentar un cobro pagado;
+- máximo de intentos alcanzado;
+- timeout seguido de un nuevo reintento;
+- rechazo normal de la pasarela.
+
+### Pendientes
+
+La implementación continúa pendiente para otros hallazgos identificados durante el diagnóstico, incluyendo:
+
+- idempotencia completa frente a la pasarela externa;
+- centralización completa de las reglas de RF-4;
+- paginación y contrato de resultados;
+- ajustes de fechas y zona horaria;
+- arquitectura y tipado del frontend;
+- manejo centralizado de errores;
+- pruebas automatizadas de las reglas críticas.
 
 ## Decisiones principales
 
@@ -45,9 +76,9 @@ El trabajo se enfocó en el análisis del código existente, la comprobación de
 
 ## Pendientes prioritarios
 
-1. Implementar concurrencia e idempotencia.
-2. Implementar RF-4 y sus códigos de negocio.
-3. Corregir el ciclo de vida de `FacturacionDbContext`.
-4. Corregir paginación y contrato HTTP.
-5. Completar manejo de errores y estados del frontend.
-6. Agregar las pruebas unitarias de las reglas críticas.
+1. Completar la estrategia de concurrencia e idempotencia frente a la pasarela externa.
+2. Centralizar y completar las reglas restantes de RF-4.
+3. Corregir paginación y contrato HTTP.
+4. Completar manejo de fechas y zona horaria.
+5. Corregir los flujos y estados del frontend.
+6. Agregar pruebas automatizadas para las reglas críticas.

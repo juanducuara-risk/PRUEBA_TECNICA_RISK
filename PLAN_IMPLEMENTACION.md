@@ -1,6 +1,7 @@
 # PLAN_IMPLEMENTACION — Ruta técnica propuesta
 
-Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **No describe cambios ya realizados.** Cada acción es una propuesta para una futura implementación.
+Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas y permite hacer seguimiento a su implementación.
+Cada hallazgo conserva su propuesta técnica original. Cuando una parte de la solución ha sido implementada, se indica expresamente su alcance y los pendientes restantes.
 
 ## Tipos de ajuste
 
@@ -40,6 +41,10 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 > **Importante:** una transacción de SQLite protege el estado local, pero no puede deshacer un cargo externo.
 
+**Estado actual:** parcialmente implementado.
+Se implementó una transición persistida de `Failed` a `InProgress` antes de invocar la pasarela y un `ConcurrencyToken` para detectar conflictos de concurrencia sobre el cobro.
+Permanece pendiente la idempotencia completa frente a la pasarela externa y el manejo de resultados inciertos mediante una identidad estable de operación.
+
 ### H-02 — Reglas RF-4
 
 **Archivos involucrados**
@@ -53,6 +58,10 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 **Qué sucede si no se corrige:** reglas críticas pueden quedar dispersas o no ejecutarse antes de consumir la pasarela.
 
+**Estado actual:** parcialmente implementado.
+Actualmente se valida que el cobro esté en estado `Failed` y que no haya alcanzado el máximo de intentos configurado antes de procesar el reintento.
+Permanece pendiente centralizar las reglas en una política de dominio y completar las validaciones específicas inicialmente identificadas para RF-4.
+
 ### H-03 — Ciclo de vida de `FacturacionDbContext`
 
 **Archivo:** modificar `api/Facturacion.Api/Program.cs`.
@@ -62,6 +71,9 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 **Solución:** cambiar el registro del contexto a `Scoped` y revisar las dependencias que lo consumen.
 
 **Qué sucede:** un `DbContext` Singleton puede ser compartido entre solicitudes concurrentes y retener entidades durante toda la vida de la aplicación.
+
+**Estado actual:** implementado.
+`FacturacionDbContext` dejó de utilizar un ciclo de vida Singleton y ahora utiliza el ciclo de vida Scoped predeterminado de `AddDbContext`.
 
 ### H-04 — Paginación y `TotalCount`
 
@@ -194,6 +206,10 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 
 **Solución:** capturar excepciones conocidas, registrar el intento y distinguir fallo confirmado de resultado incierto. No aplicar reintentos automáticos sin una estrategia idempotente.
 
+**Estado actual:** parcialmente implementado.
+El timeout conocido de la pasarela se controla explícitamente. El intento se registra y el cobro vuelve a `Failed`, permitiendo un nuevo intento posterior cuando corresponda.
+Continúa pendiente una estrategia más amplia para otros errores técnicos y resultados inciertos.
+
 ### H-16 — Estados explícitos de UI
 
 **Archivos involucrados**
@@ -215,11 +231,13 @@ Este documento convierte los hallazgos de `HALLAZGOS.md` en tareas concretas. **
 **Solución:** mínimo tres tests unitarios significativos sobre `PaymentRetryPolicy`. Posteriormente, un test de integración debe cubrir persistencia/concurrencia real y contrato HTTP.
 
 ## Orden recomendado de ejecución
+1. H-01/H-02 — continuar fortaleciendo concurrencia, idempotencia y reglas del reintento.
+2. H-09 — corregir la autoridad del estado en el frontend.
+3. H-04 — corregir paginación y contrato HTTP.
+4. H-06/H-07/H-08/H-12 — contrato, filtros y arquitectura frontend.
+5. H-05/H-10/H-14/H-15/H-16 — resiliencia y calidad.
+6. H-13/H-17 y mejoras menores.
 
-1. H-01/H-02/H-09 — seguridad del reintento.
-2. H-03/H-04 — persistencia, concurrencia y RF-1.
-3. H-06/H-07/H-08/H-12 — contrato y frontend.
-4. H-05/H-10/H-14/H-15/H-16 — resiliencia y calidad.
-5. H-13/H-17 y mejoras menores.
+
 
 Este orden refleja **prioridad de riesgo**, no cantidad de código.
