@@ -20,6 +20,6 @@ public class Charge
     public string Status { get; set; } = ChargeStatuses.Pending;
     public string? FailureReason { get; set; }
     public int AttemptCount { get; set; }
-
+    public Guid ConcurrencyToken { get; set; } = Guid.NewGuid();
     public List<ChargeAttempt> Attempts { get; set; } = new();
 }

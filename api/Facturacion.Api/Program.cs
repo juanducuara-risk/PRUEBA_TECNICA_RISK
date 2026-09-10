@@ -9,11 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Data Source=facturacion.db";
 
-// una sola instancia, asi no lo recreamos en cada request
 builder.Services.AddDbContext<FacturacionDbContext>(
-    options => options.UseSqlite(connectionString),
-    ServiceLifetime.Singleton,
-    ServiceLifetime.Singleton);
+    options => options.UseSqlite(connectionString));
 
 builder.Services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
 builder.Services.AddScoped<ChargeRetryService>();
